@@ -104,7 +104,7 @@ th{background:#faf6ee;position:sticky;top:0}
   <div class="card" id="sWin">
     <h2>🐙 章魚哥獎得獎名單 <span class="muted" id="wCount"></span></h2>
     <div class="row"><a class="btn gold" href="reveal.html" target="_blank">✨ 開啟開獎畫面</a><button class="btn gray" onclick="exportWinners()">匯出 CSV</button></div>
-    <div class="scroll"><table><thead><tr><th>兌獎編號</th><th>驗證碼</th><th>專區</th><th>分會</th><th>姓名</th><th>手機</th><th>猜中</th><th>猜中組別</th></tr></thead><tbody id="winTable"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>兌獎編號</th><th>驗證碼</th><th>專區</th><th>分會</th><th>姓名</th><th>手機</th><th>猜中</th><th>猜中組別</th><th>領取狀態</th><th>領取時間</th></tr></thead><tbody id="winTable"></tbody></table></div>
   </div>
 </div>
 
@@ -199,9 +199,9 @@ const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
 function exportPicks(){let o='\uFEFF兌獎編號,驗證碼,時間,專區,分會,姓名,手機,'+GROUPS.map(g=>g+'組').join(',')+',猜中組數\n';
   D.picks.forEach(p=>o+=[p.no,p.code,p.time,p.zone,p.club,p.name,'\t'+p.phone].concat(GROUPS.map(g=>p.picks[g]),[hitsOf(p).length]).map(q).join(',')+'\n');dl(D.eventName+'_預測登記.csv',o)}
 function renderWinners(){document.getElementById('wCount').textContent=`（${D.winners.length} 位，猜中 ${D.minHits} 組以上）`;
-  document.getElementById('winTable').innerHTML=D.winners.map((w,i)=>`<tr><td>${esc(w.no)}</td><td>${esc(w.code)}</td><td>${esc(w.zone)}</td><td>${esc(w.club)}</td><td>${esc(w.name)}</td><td>${esc(w.phone)}</td><td>${w.hits}</td><td>${esc(w.hitGroups.join('、'))}</td></tr>`).join('')
-    ||`<tr><td colspan=8 class="muted">${Object.keys(D.champions).length?'沒有人猜中 '+D.minHits+' 組以上':'尚未儲存冠軍'}</td></tr>`}
-function exportWinners(){let o='\uFEFF兌獎編號,驗證碼,專區,分會,姓名,手機,猜中組數,猜中組別\n';D.winners.forEach(w=>o+=[w.no,w.code,w.zone,w.club,w.name,'\t'+w.phone,w.hits,w.hitGroups.join('、')].map(q).join(',')+'\n');dl(D.eventName+'_章魚哥獎得獎名單.csv',o)}
+  document.getElementById('winTable').innerHTML=D.winners.map((w,i)=>`<tr><td>${esc(w.no)}</td><td>${esc(w.code)}</td><td>${esc(w.zone)}</td><td>${esc(w.club)}</td><td>${esc(w.name)}</td><td>${esc(w.phone)}</td><td>${w.hits}</td><td>${esc(w.hitGroups.join('、'))}</td><td>${w.claimed?'已領取':w.claimed===false?'未領取':'—'}</td><td>${esc(w.claimedAt||'—')}</td></tr>`).join('')
+    ||`<tr><td colspan=10 class="muted">${Object.keys(D.champions).length?'沒有人猜中 '+D.minHits+' 組以上':'尚未儲存冠軍'}</td></tr>`}
+function exportWinners(){let o='\uFEFF兌獎編號,驗證碼,專區,分會,姓名,手機,猜中組數,猜中組別,領取狀態,領取時間\n';D.winners.forEach(w=>o+=[w.no,w.code,w.zone,w.club,w.name,'\t'+w.phone,w.hits,w.hitGroups.join('、'),w.claimed?'已領取':w.claimed===false?'未領取':'',w.claimedAt||''].map(q).join(',')+'\n');dl(D.eventName+'_章魚哥獎得獎名單.csv',o)}
 function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;a.click()}
 reload();
 </script>

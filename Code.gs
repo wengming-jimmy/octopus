@@ -3,6 +3,7 @@ const T={settings:'設定',players:'選手',picks:'預測登記',champs:'冠軍'
 const GROUPS=['對唱','新人','獨唱','長青'];
 const ZONES=['第一專區','第二專區','第三專區','第四專區','第五專區','第六專區','第七專區','第八專區','第九專區','第十專區','第十一專區','第十二專區','第十三專區'];
 const PICK_HEAD=['時間','專區','分會','姓名','手機'].concat(GROUPS.map(g=>g+'組預測'),['兌獎編號','驗證碼']);
+const CLAIM_HEAD=['兌獎編號','領取時間'];
 
 function ss(){return SpreadsheetApp.getActiveSpreadsheet()}
 function sh(n,head){let s=ss().getSheetByName(n);if(!s){s=ss().insertSheet(n);if(head){s.getRange(1,1,1,head.length).setValues([head]).setFontWeight('bold');s.setFrozenRows(1)}}return s}
@@ -17,7 +18,7 @@ function setup(){ // 第一次執行會建立分頁與預設值
     ['eventName','2026-2027年度歌唱才藝總決賽'],['adminPassword','octo2127'],['open','TRUE'],
     ['minHits','2'],['published','FALSE'],['seq','0'],['deadline',''],['zones',ZONES.join(',')],['groups',GROUPS.join(',')]])}
   sh(T.players,['組別','姓名','分會']);sh(T.picks,PICK_HEAD).getRange('E:E').setNumberFormat('@');
-  sh(T.champs,['組別','冠軍']);sh(T.winners,['兌獎編號','驗證碼','專區','分會','姓名','手機','猜中組數','猜中組別']);
+  sh(T.champs,['組別','冠軍']);sh(T.winners,['兌獎編號','驗證碼','專區','分會','姓名','手機','猜中組數','猜中組別']);sh('兌獎記錄',CLAIM_HEAD);
   const d=ss().getSheetByName('工作表1');if(d&&ss().getSheets().length>1&&d.getLastRow()===0)ss().deleteSheet(d);
 }
 function settings(){if(!ss().getSheetByName(T.settings))setup();const o={};rows(T.settings).forEach(r=>o[r[0]]=r[1]);return o}
@@ -34,6 +35,7 @@ function picks(){return rows(T.picks).map(r=>{const p={time:r[0],zone:r[1],club:
 function winners(st){const ch=champs(),min=Number(st.minHits)||2;
   return picks().map(p=>{const hit=GROUPS.filter(g=>ch[g]&&p.picks[g]===ch[g]);return {...p,hits:hit.length,hitGroups:hit}})
     .filter(p=>p.hits>=min).sort((a,b)=>b.hits-a.hits||(a.time<b.time?-1:1))}
+function claimInfo(no){const r=rows('兌獎記錄').find(x=>x[0]===no);return r?{claimed:true,claimedAt:r[1]}:{claimed:false,claimedAt:''}}
 function deadlineMs(st){const d=String(st.deadline||'').trim();if(!d)return 0;const t=new Date(d.replace(' ','T')+(d.length<=16?':00':'')+'+08:00').getTime();return isNaN(t)?0:t}
 function isOpen(st){const dl=deadlineMs(st);return TRUE(st.open)&&(!dl||Date.now()<dl)}
 function publicData(){const st=settings();const pub=TRUE(st.published);
@@ -62,8 +64,16 @@ function submit(b){
 function mine(b){const phone=String(b.phone||'').replace(/\D/g,'');const st=settings();
   const p=picks().find(x=>x.phone===phone);if(!p)return {ok:false,error:'查無這支手機的登記'};
   const r={ok:true,no:p.no,code:p.code,phone:mask(p.phone),zone:p.zone,club:p.club,name:p.name,time:p.time,picks:p.picks,published:TRUE(st.published)};
-  if(r.published){const ch=champs();r.champions=ch;r.hits=GROUPS.filter(g=>ch[g]&&p.picks[g]===ch[g]);r.win=r.hits.length>=(Number(st.minHits)||2)}
+  if(r.published){const ch=champs();r.champions=ch;r.hits=GROUPS.filter(g=>ch[g]&&p.picks[g]===ch[g]);r.win=r.hits.length>=(Number(st.minHits)||2);if(r.win)Object.assign(r,{claimAvailable:true},claimInfo(p.no))}
   return r}
+function claim(b){const st=settings();if(!TRUE(st.published))return {ok:false,error:'尚未開獎，暫時無法兌領'};
+  const no=String(b.no||'').trim(),code=String(b.code||'').trim();
+  if(!/^OC\d{4}$/.test(no)||!/^[A-F0-9]{6}$/.test(code))return {ok:false,error:'兌獎憑證無效'};
+  const prize=winners(st).find(w=>w.no===no&&w.code===code);if(!prize)return {ok:false,error:'兌獎憑證無效或此人未得獎'};
+  const existing=rows('兌獎記錄').find(r=>r[0]===no);if(existing)return {ok:false,claimed:true,claimedAt:existing[1],error:'此獎項已領取'};
+  const at=Utilities.formatDate(new Date(),'Asia/Taipei','yyyy/MM/dd HH:mm:ss');
+  const s=sh('兌獎記錄',CLAIM_HEAD);s.getRange(s.getLastRow()+1,1,1,2).setNumberFormat('@').setValues([[no,at]]);SpreadsheetApp.flush();
+  return {ok:true,claimed:true,claimedAt:at}}
 
 function doGet(){const c=CacheService.getScriptCache();let j=c.get('pub');if(!j){j=JSON.stringify(publicData());try{c.put('pub',j,20)}catch(e){}}
   const d=JSON.parse(j);d.now=Date.now();return out({ok:true,data:d})}
@@ -74,11 +84,13 @@ function doPost(e){
     const b=JSON.parse(e.postData.contents);
     if(b.action==='submit'){const r=submit(b);if(r.ok)bust();return out(r)}
     if(b.action==='mine')return out(mine(b));
+    if(b.action==='claim')return out(claim(b));
     const st=settings();
     if(String(b.password)!==String(st.adminPassword))return out({ok:false,error:'auth'});
     if(b.action!=='getAll')bust();
     if(b.action==='check')return out({ok:true});
-    if(b.action==='getAll')return out({ok:true,data:{...publicData(),champions:champs(),picks:picks(),winners:winners(st),published:TRUE(st.published)}});
+    if(b.action==='getAll'){const claims=new Map(rows('兌獎記錄').map(r=>[r[0],r[1]]));
+      return out({ok:true,data:{...publicData(),champions:champs(),picks:picks(),winners:winners(st).map(w=>({...w,claimed:claims.has(w.no),claimedAt:claims.get(w.no)||''})),published:TRUE(st.published)}})}
     if(b.action==='saveSettings'){const d=b.data;
       if(d.eventName!==undefined)setSetting('eventName',d.eventName||'2026-2027年度歌唱才藝總決賽');
       if(d.open!==undefined)setSetting('open',d.open?'TRUE':'FALSE');

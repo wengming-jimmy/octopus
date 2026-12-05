@@ -231,6 +231,11 @@ function ticket(t,extra){return `<div class="ticket ${t.win?'won':''}"><div clas
   <div class="pk">${GROUPS.map(g=>{const hit=t.hits&&t.hits.includes(g);return `<span>${GICON[g]} ${g}組</span><span>${esc(t.picks[g])}${t.hits?(hit?' ✔':' ✘'):''}</span>`}).join('')}</div>
   ${extra||''}<div class="tm">登記時間 ${esc(t.time)}</div>
   <div class="warn">📸 請截圖保存此畫面，得獎時出示兌獎</div></div>`}
+function claimHTML(r){if(!r.published||!r.win||!r.claimAvailable)return'';
+  if(r.claimed)return `<div style="margin-top:14px;padding:12px;border-radius:10px;background:rgba(20,110,60,.14);color:#126331;text-align:center;font-weight:bold">✅ 已領取${r.claimedAt?`｜領取時間 ${esc(r.claimedAt)}`:''}</div>`;
+  return `<div style="margin-top:14px;text-align:center;color:#7a1020;font-size:14px;line-height:1.6">工作人員核對兌獎憑證並交付獎品後，按下方按鈕即完成領取登記。</div>
+    <button id="claimBtn" class="go" style="width:100%;margin-top:10px" onclick="claimPrize()">✅ 已領取</button>
+    <div id="claimStatus" style="margin-top:8px;text-align:center;color:#a12b2b;font-size:14px"></div>`}
 function pick(el){const g=el.dataset.g;const was=el.classList.contains('on');
   document.querySelectorAll(`.opt[data-g="${g}"]`).forEach(x=>x.classList.remove('on'));
   if(was){delete sel[g]}else{el.classList.add('on');sel[g]=el.dataset.v;FX.burstEl(el,40)}
@@ -279,15 +284,25 @@ function resultHTML(){
   <div class="box res"><h2>🐙 章魚哥獎得獎名單（${D.winners.length} 位）</h2>
   <table><tr><th>編號</th><th>姓名</th><th>分會</th><th>猜中</th></tr>${D.winners.map(w=>`<tr><td>${esc(w.no)}</td><td>${esc(w.name)}</td><td>${esc(w.club)}<div style="font-size:12px;opacity:.6">${esc(w.zone)}</div></td><td>${w.hits} 組</td></tr>`).join('')||'<tr><td colspan=4>本次無人得獎</td></tr>'}</table></div>`;
 }
+let lookupResult=null;
+function renderLookup(r){const ex=r.published?(r.win?`<div class="warn" style="font-size:18px;color:#0b6b34">🎉 恭喜！猜中 ${r.hits.length} 組，獲得章魚哥獎！</div>`:`<div style="margin-top:8px">猜中 ${r.hits.length} 組，差一點點，下次加油！</div>`):'<div style="margin-top:8px;opacity:.75">尚未開獎</div>';
+  $('qOut').innerHTML=ticket({...r,hits:r.published?r.hits:null},ex+claimHTML(r))}
 async function lookup(){
   const ph=$('qPhone').value.replace(/\D/g,'');const o=$('qOut');
   if(!/^09\d{8}$/.test(ph)){o.textContent='請輸入正確的手機號碼（09 開頭共 10 碼）';return}
-  o.textContent='查詢中…';
+  lookupResult=null;o.textContent='查詢中…';
   try{const r=await apiPost({action:'mine',phone:ph});
     if(!r.ok){o.textContent=r.error;return}
-    const ex=r.published?(r.win?`<div class="warn" style="font-size:18px;color:#0b6b34">🎉 恭喜！猜中 ${r.hits.length} 組，獲得章魚哥獎！</div>`:`<div style="margin-top:8px">猜中 ${r.hits.length} 組，差一點點，下次加油！</div>`):'<div style="margin-top:8px;opacity:.75">尚未開獎</div>';
-    o.innerHTML=ticket({...r,hits:r.published?r.hits:null},ex);
+    lookupResult=r;renderLookup(r);
   }catch(e){o.textContent='網路連線失敗'}
+}
+async function claimPrize(){
+  const btn=$('claimBtn'),ticketResult=lookupResult;if(!btn||btn.disabled||!ticketResult)return;btn.disabled=true;btn.textContent='登記中…';
+  try{const r=await apiPost({action:'claim',no:ticketResult.no,code:ticketResult.code});
+    if(r.ok||r.claimed){if(lookupResult===ticketResult){ticketResult.claimed=true;ticketResult.claimedAt=r.claimedAt||'';renderLookup(ticketResult)}return}
+    const s=$('claimStatus');if(s)s.textContent=r.error||'領取登記失敗，請再試一次';
+  }catch(e){const s=$('claimStatus');if(s)s.textContent='網路連線失敗，請再試一次'}
+  const current=$('claimBtn');if(current){current.disabled=false;current.textContent='✅ 已領取'}
 }
 init();
 </script>
